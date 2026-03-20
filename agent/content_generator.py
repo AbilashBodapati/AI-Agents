@@ -37,8 +37,28 @@ class ContentGenerator:
 
     MODEL = "claude-sonnet-4-20250514"
 
-    def __init__(self, api_key: str):
+    # Hindu Vedas / mythology topics for content rotation
+    HINDU_STORY_TOPICS = [
+        "Lord Krishna's childhood leelas (butter stealing, Govardhan lifting)",
+        "Lord Rama and the Ramayana stories for children",
+        "Lord Ganesha's origin and wisdom stories",
+        "Lord Hanuman's devotion and strength stories",
+        "Goddess Durga and her victory over evil",
+        "Wisdom from the Bhagavad Gita explained simply",
+        "Stories from the Mahabharata for kids",
+        "The Dashavatar — 10 avatars of Lord Vishnu",
+        "Teachings from the Upanishads made simple",
+        "Stories of Prahlad and devotion to Lord Vishnu",
+        "Lessons from the Panchatantra for children",
+        "The story of Savitri and Satyavan — power of love",
+        "Lord Shiva's cosmic dance — Nataraja explained",
+        "The churning of the ocean — Samudra Manthan",
+        "Wisdom of Guru Dronacharya and Arjuna",
+    ]
+
+    def __init__(self, api_key: str, content_niche: str = "hindu_vedas"):
         self.client = anthropic.Anthropic(api_key=api_key)
+        self.content_niche = content_niche
 
     def analyze_trends(self, videos: list[VideoInfo]) -> dict:
         """Analyze a set of trending videos to identify patterns and themes."""
@@ -105,8 +125,14 @@ Return ONLY the JSON, no other text."""
         if topic_hint:
             topic_instruction = f"\nSpecific topic focus: {topic_hint}"
 
-        prompt = f"""You are a viral YouTube Shorts content creator. Generate an original Short script.
+        # Build niche-specific system prompt
+        if self.content_niche == "hindu_vedas":
+            niche_instructions = self._get_hindu_vedas_instructions()
+        else:
+            niche_instructions = ""
 
+        prompt = f"""You are a viral YouTube Shorts content creator. Generate an original Short script.
+{niche_instructions}
 TREND ANALYSIS:
 - Top themes: {', '.join(trend_analysis.get('top_themes', []))}
 - Popular formats: {', '.join(trend_analysis.get('popular_formats', []))}
@@ -121,7 +147,8 @@ REQUIREMENTS:
 - Total duration MUST be under {max_duration} seconds
 - Start with a powerful hook (first 1-3 seconds) that stops scrolling
 - Use short, punchy sentences for narration
-- Each scene should have a clear visual description for video generation
+- Each scene should have a clear visual description for AI IMAGE GENERATION
+  (describe characters, setting, colors, mood — NOT text to display)
 - End with a compelling call-to-action
 - Content must be 100% original — inspired by trends, not copied
 
@@ -134,7 +161,7 @@ Return ONLY valid JSON:
   "scenes": [
     {{
       "narration": "What the voiceover says",
-      "visual_description": "What the viewer sees on screen",
+      "visual_description": "Detailed image prompt: characters, setting, colors, mood, art style",
       "duration_seconds": 8
     }}
   ],
@@ -181,6 +208,20 @@ Return ONLY valid JSON:
             for i, s in enumerate(script.scenes)
         )
 
+        # Niche-specific style direction
+        if self.content_niche == "hindu_vedas":
+            style_guide = (
+                "Style: Traditional Indian mythology illustration, vibrant warm colors "
+                "(saffron, gold, deep blue, emerald green), divine glow and light rays, "
+                "detailed but child-friendly characters, inspired by Amar Chitra Katha "
+                "and Raja Ravi Varma paintings. Characters should look warm and approachable. "
+                "NO scary or violent imagery. NO text or watermarks in the image."
+            )
+        else:
+            style_guide = (
+                "Style: Bold, eye-catching colors, modern digital art, clean composition."
+            )
+
         prompt = f"""Generate image-generation prompts for a YouTube Short video.
 
 Title: {script.title}
@@ -189,17 +230,20 @@ Hook visual: Something attention-grabbing related to "{script.hook}"
 Scenes:
 {scene_descriptions}
 
-For each scene (plus an opening hook scene), create a detailed image prompt suitable
-for an AI image generator. The style should be consistent across all scenes.
+{style_guide}
+
+For each scene (plus an opening hook scene and a closing CTA scene), create a detailed
+image prompt suitable for an AI image generator (Stable Diffusion / DALL-E).
 
 Requirements:
-- Vertical 9:16 aspect ratio
-- Bold, eye-catching colors
-- Clean composition with space for text overlay
-- Consistent visual style throughout
+- Vertical 9:16 aspect ratio composition
+- Consistent visual style and character design across ALL scenes
+- Clean composition with space for text overlay (leave center area open)
+- Child-friendly, family-safe imagery
+- Describe characters, setting, lighting, colors, mood in detail
 
-Return a JSON array of prompt strings, one per scene (including hook as first):
-["prompt for hook scene", "prompt for scene 1", "prompt for scene 2", ...]
+Return a JSON array of prompt strings — one for the hook, one per scene, one for CTA:
+["prompt for hook scene", "prompt for scene 1", ..., "prompt for CTA scene"]
 
 Return ONLY the JSON array."""
 
@@ -217,4 +261,37 @@ Return ONLY the JSON array."""
             prompts.extend(
                 scene["visual_description"] for scene in script.scenes
             )
+            prompts.append(f"Warm, inviting scene: {script.call_to_action}")
             return prompts
+
+    def _get_hindu_vedas_instructions(self) -> str:
+        """Return niche-specific prompt instructions for Hindu Vedas storytelling content."""
+        import random
+        suggested_topic = random.choice(self.HINDU_STORY_TOPICS)
+
+        return f"""
+CONTENT NICHE: Hindu Vedas, Scriptures & Mythology Storytelling
+You are creating animated storytelling Shorts about Hindu mythology, Vedic wisdom,
+and sacred stories — designed for BOTH children AND adults.
+
+STORYTELLING GUIDELINES:
+- Tell stories from the Vedas, Upanishads, Mahabharata, Ramayana, Puranas, Bhagavad Gita,
+  or Panchatantra in a captivating, age-appropriate way
+- Use simple, vivid language that children (ages 6+) can understand but adults still enjoy
+- Each Short should teach ONE clear moral lesson or piece of wisdom
+- Make the narration warm and dramatic — like a beloved grandparent telling a bedtime story
+- Use respectful, reverent tone when referring to deities and sacred texts
+- Include the Sanskrit/Hindi name of stories or concepts when appropriate
+
+VISUAL DESCRIPTIONS (CRITICAL — these will be used for AI image generation):
+- Describe each scene as an illustration: characters, setting, colors, lighting, mood
+- Think "animated Indian art style" — vibrant saffron, gold, deep blue, emerald green
+- Characters should be depicted respectfully with traditional attire and divine attributes
+- Example: "Young Lord Krishna with blue skin, peacock feather crown, playing flute by
+  the banks of river Yamuna at sunset, golden light, lotus flowers floating"
+
+SUGGESTED TOPIC (if no specific topic given): {suggested_topic}
+
+HASHTAG STRATEGY: Include tags like #HinduMythology #Vedas #Krishna #Ramayana
+  #IndianStories #SanatanDharma #BhagavadGita #Shorts
+"""

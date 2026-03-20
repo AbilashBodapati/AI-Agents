@@ -20,8 +20,8 @@ class YouTubeShortsAgent:
     def __init__(self, config: Config):
         self.config = config
         self.fetcher = YouTubeFetcher(config.youtube_api_key, config.youtube_region_code)
-        self.generator = ContentGenerator(config.anthropic_api_key)
-        self.creator = VideoCreator(config.output_dir)
+        self.generator = ContentGenerator(config.anthropic_api_key, config.content_niche)
+        self.creator = VideoCreator(config)  # Pass full config for AI images, TTS, music settings
         self.uploader = YouTubeUploader(config.youtube_oauth_client_secrets)
 
     def run(
@@ -111,10 +111,27 @@ class YouTubeShortsAgent:
             )
         logger.info(f"Script saved: {script_path}")
 
-        # --- Step 4: Create video ---
-        logger.info("Step 4: Creating video")
-        video_path = self.creator.create_short(script, video_id=run_id)
-        results["steps"]["video"] = {"path": video_path}
+        # --- Step 4: Generate visual prompts for AI images ---
+        visual_prompts = None
+        if self.config.enable_ai_images and self.config.stability_api_key:
+            logger.info("Step 4a: Generating visual prompts for AI scene images")
+            visual_prompts = self.generator.generate_visual_prompts(script)
+            results["steps"]["visual_prompts"] = {
+                "count": len(visual_prompts),
+                "sample": visual_prompts[0][:100] if visual_prompts else None,
+            }
+            logger.info(f"Generated {len(visual_prompts)} visual prompts")
+
+        # --- Step 4b: Create video ---
+        logger.info("Step 4b: Creating animated video")
+        video_path = self.creator.create_short(script, video_id=run_id, visual_prompts=visual_prompts)
+        results["steps"]["video"] = {
+            "path": video_path,
+            "ai_images": bool(visual_prompts),
+            "ken_burns": self.config.enable_ken_burns,
+            "tts_engine": "elevenlabs" if self.config.elevenlabs_api_key else "gtts",
+            "background_music": bool(self.config.background_music_path),
+        }
         logger.info(f"Video created: {video_path}")
 
         # --- Step 5: Upload (optional) ---

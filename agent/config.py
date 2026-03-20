@@ -27,9 +27,36 @@ class Config:
         default_factory=lambda: os.getenv("ANTHROPIC_API_KEY", "")
     )
 
-    # Stability AI (optional)
+    # Stability AI (optional — for AI scene image generation)
     stability_api_key: str = field(
         default_factory=lambda: os.getenv("STABILITY_API_KEY", "")
+    )
+
+    # ElevenLabs (optional — for expressive TTS narration)
+    elevenlabs_api_key: str = field(
+        default_factory=lambda: os.getenv("ELEVENLABS_API_KEY", "")
+    )
+    elevenlabs_voice_id: str = field(
+        default_factory=lambda: os.getenv("ELEVENLABS_VOICE_ID", "pNInz6obpgDQGcFmaJgB")  # "Adam" warm male voice
+    )
+
+    # Video style
+    enable_ai_images: bool = field(
+        default_factory=lambda: os.getenv("ENABLE_AI_IMAGES", "true").lower() == "true"
+    )
+    enable_ken_burns: bool = field(
+        default_factory=lambda: os.getenv("ENABLE_KEN_BURNS", "true").lower() == "true"
+    )
+    background_music_path: str = field(
+        default_factory=lambda: os.getenv("BACKGROUND_MUSIC_PATH", "")
+    )
+    background_music_volume: float = field(
+        default_factory=lambda: float(os.getenv("BACKGROUND_MUSIC_VOLUME", "0.15"))
+    )
+
+    # Content niche
+    content_niche: str = field(
+        default_factory=lambda: os.getenv("CONTENT_NICHE", "hindu_vedas")
     )
 
     # Agent settings
