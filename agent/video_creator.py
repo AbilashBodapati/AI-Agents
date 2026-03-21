@@ -67,23 +67,40 @@ class VideoCreator:
         video_id = "".join(c for c in video_id if c.isalnum() or c == "_")
         logger.info(f"Creating Short video: {video_id}")
 
-        # Step 1: Generate TTS audio for each scene
-        audio_paths = self._generate_audio(script, video_id)
+        try:
+            # Step 1: Generate TTS audio for each scene
+            logger.info("Video Step 1/4: Generating TTS audio...")
+            audio_paths = self._generate_audio(script, video_id)
+            logger.info(f"Generated {len(audio_paths)} audio clips")
 
-        # Step 2: Generate AI scene images (or fall back to colored backgrounds)
-        scene_images = self._generate_scene_images(script, video_id, visual_prompts)
+            # Step 2: Generate AI scene images (or fall back to colored backgrounds)
+            logger.info("Video Step 2/4: Generating scene images...")
+            scene_images = self._generate_scene_images(script, video_id, visual_prompts)
+            logger.info(f"Generated {len(scene_images)} scene images")
 
-        # Step 3: Build scene clips with images, Ken Burns animation, and text overlays
-        scene_clips = self._build_scene_clips(script, audio_paths, scene_images)
+            if len(audio_paths) != len(scene_images):
+                logger.error(
+                    f"Mismatch: {len(audio_paths)} audio clips vs {len(scene_images)} images. "
+                    "Some scenes may be skipped."
+                )
 
-        # Step 4: Assemble final video with background music
-        output_path = self._assemble_video(scene_clips, video_id)
+            # Step 3: Build scene clips with images, Ken Burns animation, and text overlays
+            logger.info("Video Step 3/4: Building scene clips...")
+            scene_clips = self._build_scene_clips(script, audio_paths, scene_images)
+            logger.info(f"Built {len(scene_clips)} scene clips")
 
-        # Cleanup temp files
-        self._cleanup_temp(video_id)
+            # Step 4: Assemble final video with background music
+            logger.info("Video Step 4/4: Assembling final video...")
+            output_path = self._assemble_video(scene_clips, video_id)
+            logger.info(f"Short created: {output_path}")
+            return str(output_path)
 
-        logger.info(f"Short created: {output_path}")
-        return str(output_path)
+        except Exception as e:
+            logger.error(f"Video creation failed: {e}", exc_info=True)
+            raise RuntimeError(f"Failed to create video: {e}") from e
+
+        finally:
+            self._cleanup_temp(video_id)
 
     # -------------------------------------------------------------------------
     # TTS — ElevenLabs (expressive) with gTTS fallback
@@ -352,7 +369,6 @@ class VideoCreator:
             def zoom_in(get_frame, t):
                 scale = 1.0 + 0.15 * (t / duration)
                 return self._crop_center(get_frame(t), scale)
-            clip = base_clip.fl(zoom_in, apply_to=["mask"])
             clip = base_clip.fl(zoom_in)
 
         elif pattern == 1:
@@ -468,7 +484,12 @@ class VideoCreator:
 
     def _assemble_video(self, scene_clips: list, video_id: str) -> Path:
         """Concatenate scene clips and mix in background music."""
+        if not scene_clips:
+            raise RuntimeError("No scene clips to assemble — audio or image generation may have failed.")
+
+        logger.info(f"Concatenating {len(scene_clips)} clips...")
         final = concatenate_videoclips(scene_clips, method="compose")
+        logger.info(f"Total video duration: {final.duration:.1f}s")
 
         # Mix in background music if provided
         if self.config.background_music_path and os.path.isfile(self.config.background_music_path):
@@ -478,21 +499,27 @@ class VideoCreator:
                 logger.warning(f"Failed to mix background music, continuing without: {e}")
 
         output_path = self.output_dir / f"{video_id}.mp4"
-        final.write_videofile(
-            str(output_path),
-            fps=FPS,
-            codec="libx264",
-            audio_codec="aac",
-            preset="medium",
-            threads=4,
-            logger=None,
-        )
+        try:
+            logger.info(f"Encoding video to {output_path}...")
+            final.write_videofile(
+                str(output_path),
+                fps=FPS,
+                codec="libx264",
+                audio_codec="aac",
+                preset="medium",
+                threads=4,
+                logger="bar",
+            )
+        finally:
+            # Close clips to free resources
+            final.close()
+            for clip in scene_clips:
+                clip.close()
 
-        # Close clips to free resources
-        final.close()
-        for clip in scene_clips:
-            clip.close()
+        if not output_path.exists():
+            raise RuntimeError(f"Video file was not created at {output_path}")
 
+        logger.info(f"Video saved: {output_path} ({output_path.stat().st_size / 1024 / 1024:.1f} MB)")
         return output_path
 
     def _mix_background_music(self, video_clip):
